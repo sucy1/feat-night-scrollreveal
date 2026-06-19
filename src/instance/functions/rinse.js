@@ -1,5 +1,6 @@
 import $ from 'tealight'
 import each from '../../utils/each'
+import { destroyObserver } from './observer'
 
 export default function rinse() {
 	const struct = () => ({
@@ -57,9 +58,11 @@ export default function rinse() {
 	})
 
 	each(containerIds.stale, staleId => {
-		const stale = this.store.containers[staleId].node
+		const staleContainer = this.store.containers[staleId]
+		const stale = staleContainer.node
 		stale.removeEventListener('scroll', this.delegate)
 		stale.removeEventListener('resize', this.delegate)
+		destroyObserver(staleContainer)
 		delete this.store.containers[staleId]
 	})
 

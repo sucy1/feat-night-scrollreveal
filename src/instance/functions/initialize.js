@@ -1,6 +1,7 @@
 import each from '../../utils/each'
 import { applyStyle } from '../functions/style'
 import rinse from './rinse'
+import { createObserver, destroyObserver } from './observer'
 
 export default function initialize() {
 	rinse.call(this)
@@ -21,19 +22,29 @@ export default function initialize() {
 		applyStyle(element.node, styles.filter((s) => s !== '').join(' '))
 	})
 
+	const useObserver = this.defaults.useObserver && typeof IntersectionObserver !== 'undefined'
+
 	each(this.store.containers, container => {
 		const target =
 			container.node === document.documentElement ? window : container.node
-		target.addEventListener('scroll', this.delegate)
-		target.addEventListener('resize', this.delegate)
+
+		if (useObserver) {
+			destroyObserver(container)
+			container.observer = createObserver.call(this, container, this.store.elements)
+		} else {
+			target.addEventListener('scroll', this.delegate)
+			target.addEventListener('resize', this.delegate)
+		}
 	})
 
-	/**
-	 * Manually invoke delegate once to capture
-	 * element and container dimensions, container
-	 * scroll position, and trigger any valid reveals
-	 */
-	this.delegate()
+	if (!useObserver) {
+		/**
+		 * Manually invoke delegate once to capture
+		 * element and container dimensions, container
+		 * scroll position, and trigger any valid reveals
+		 */
+		this.delegate()
+	}
 
 	/**
 	 * Wipe any existing `setTimeout` now

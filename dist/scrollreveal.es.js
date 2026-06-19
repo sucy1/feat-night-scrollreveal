@@ -9,9 +9,9 @@
 	keep your source code private/proprietary by purchasing
 	a commercial license from https://scrollrevealjs.org/
 */
-import $ from 'tealight';
-import { translateY, translateX, rotateX, rotateY, rotateZ, scale, parse, multiply } from 'rematrix';
+import { multiply, parse, rotateX, rotateY, rotateZ, scale, translateX, translateY } from 'rematrix';
 import raf from 'miniraf';
+import $ from 'tealight';
 
 var defaults = {
 	delay: 0,
@@ -33,6 +33,7 @@ var defaults = {
 	mobile: true,
 	reset: false,
 	useDelay: 'always',
+	useObserver: false,
 	viewFactor: 0.0,
 	viewOffset: {
 		top: 0,
@@ -44,7 +45,7 @@ var defaults = {
 	afterReveal: function afterReveal() {},
 	beforeReset: function beforeReset() {},
 	beforeReveal: function beforeReveal() {}
-};
+}
 
 function failure() {
 	document.documentElement.classList.remove('sr');
@@ -72,7 +73,7 @@ function success() {
 	}
 }
 
-var mount = { success: success, failure: failure };
+var mount = { success: success, failure: failure }
 
 function isObject(x) {
 	return (
@@ -105,80 +106,38 @@ function logger(message) {
 	}
 }
 
-function rinse() {
-	var this$1 = this;
-
-	var struct = function () { return ({
-		active: [],
-		stale: []
-	}); };
-
-	var elementIds = struct();
-	var sequenceIds = struct();
-	var containerIds = struct();
-
+function getGeometry(target, isContainer) {
 	/**
-	 * Take stock of active element IDs.
+	 * We want to ignore padding and scrollbars for container elements.
+	 * More information here: https://goo.gl/vOZpbz
 	 */
-	try {
-		each($('[data-sr-id]'), function (node) {
-			var id = parseInt(node.getAttribute('data-sr-id'));
-			elementIds.active.push(id);
-		});
-	} catch (e) {
-		throw e
+	var height = isContainer ? target.node.clientHeight : target.node.offsetHeight;
+	var width = isContainer ? target.node.clientWidth : target.node.offsetWidth;
+
+	var offsetTop = 0;
+	var offsetLeft = 0;
+	var node = target.node;
+
+	do {
+		if (!isNaN(node.offsetTop)) {
+			offsetTop += node.offsetTop;
+		}
+		if (!isNaN(node.offsetLeft)) {
+			offsetLeft += node.offsetLeft;
+		}
+		node = node.offsetParent;
+	} while (node)
+
+	return {
+		bounds: {
+			top: offsetTop,
+			right: offsetLeft + width,
+			bottom: offsetTop + height,
+			left: offsetLeft
+		},
+		height: height,
+		width: width
 	}
-	/**
-	 * Destroy stale elements.
-	 */
-	each(this.store.elements, function (element) {
-		if (elementIds.active.indexOf(element.id) === -1) {
-			elementIds.stale.push(element.id);
-		}
-	});
-
-	each(elementIds.stale, function (staleId) { return delete this$1.store.elements[staleId]; });
-
-	/**
-	 * Take stock of active container and sequence IDs.
-	 */
-	each(this.store.elements, function (element) {
-		if (containerIds.active.indexOf(element.containerId) === -1) {
-			containerIds.active.push(element.containerId);
-		}
-		if (element.hasOwnProperty('sequence')) {
-			if (sequenceIds.active.indexOf(element.sequence.id) === -1) {
-				sequenceIds.active.push(element.sequence.id);
-			}
-		}
-	});
-
-	/**
-	 * Destroy stale containers.
-	 */
-	each(this.store.containers, function (container) {
-		if (containerIds.active.indexOf(container.id) === -1) {
-			containerIds.stale.push(container.id);
-		}
-	});
-
-	each(containerIds.stale, function (staleId) {
-		var stale = this$1.store.containers[staleId].node;
-		stale.removeEventListener('scroll', this$1.delegate);
-		stale.removeEventListener('resize', this$1.delegate);
-		delete this$1.store.containers[staleId];
-	});
-
-	/**
-	 * Destroy stale sequences.
-	 */
-	each(this.store.sequences, function (sequence) {
-		if (sequenceIds.active.indexOf(sequence.id) === -1) {
-			sequenceIds.stale.push(sequence.id);
-		}
-	});
-
-	each(sequenceIds.stale, function (staleId) { return delete this$1.store.sequences[staleId]; });
 }
 
 var getPrefixedCssProp = (function () {
@@ -436,145 +395,6 @@ function applyStyle (el, declaration) {
 	});
 }
 
-function clean(target) {
-	var this$1 = this;
-
-	var dirty;
-	try {
-		each($(target), function (node) {
-			var id = node.getAttribute('data-sr-id');
-			if (id !== null) {
-				dirty = true;
-				var element = this$1.store.elements[id];
-				if (element.callbackTimer) {
-					window.clearTimeout(element.callbackTimer.clock);
-				}
-				applyStyle(element.node, element.styles.inline.generated);
-				node.removeAttribute('data-sr-id');
-				delete this$1.store.elements[id];
-			}
-		});
-	} catch (e) {
-		return logger.call(this, 'Clean failed.', e.message)
-	}
-
-	if (dirty) {
-		try {
-			rinse.call(this);
-		} catch (e) {
-			return logger.call(this, 'Clean failed.', e.message)
-		}
-	}
-}
-
-function destroy() {
-	var this$1 = this;
-
-	/**
-	 * Remove all generated styles and element ids
-	 */
-	each(this.store.elements, function (element) {
-		applyStyle(element.node, element.styles.inline.generated);
-		element.node.removeAttribute('data-sr-id');
-	});
-
-	/**
-	 * Remove all event listeners.
-	 */
-	each(this.store.containers, function (container) {
-		var target =
-			container.node === document.documentElement ? window : container.node;
-		target.removeEventListener('scroll', this$1.delegate);
-		target.removeEventListener('resize', this$1.delegate);
-	});
-
-	/**
-	 * Clear all data from the store
-	 */
-	this.store = {
-		containers: {},
-		elements: {},
-		history: [],
-		sequences: {}
-	};
-}
-
-function deepAssign(target) {
-	var sources = [], len = arguments.length - 1;
-	while ( len-- > 0 ) sources[ len ] = arguments[ len + 1 ];
-
-	if (isObject(target)) {
-		each(sources, function (source) {
-			each(source, function (data, key) {
-				if (isObject(data)) {
-					if (!target[key] || !isObject(target[key])) {
-						target[key] = {};
-					}
-					deepAssign(target[key], data);
-				} else {
-					target[key] = data;
-				}
-			});
-		});
-		return target
-	} else {
-		throw new TypeError('Target must be an object literal.')
-	}
-}
-
-function isMobile(agent) {
-	if ( agent === void 0 ) agent = navigator.userAgent;
-
-	return /Android|iPhone|iPad|iPod/i.test(agent)
-}
-
-var nextUniqueId = (function () {
-	var uid = 0;
-	return function () { return uid++; }
-})();
-
-function initialize() {
-	var this$1 = this;
-
-	rinse.call(this);
-
-	each(this.store.elements, function (element) {
-		var styles = [element.styles.inline.generated];
-
-		if (element.visible) {
-			styles.push(element.styles.opacity.computed);
-			styles.push(element.styles.transform.generated.final);
-			element.revealed = true;
-		} else {
-			styles.push(element.styles.opacity.generated);
-			styles.push(element.styles.transform.generated.initial);
-			element.revealed = false;
-		}
-
-		applyStyle(element.node, styles.filter(function (s) { return s !== ''; }).join(' '));
-	});
-
-	each(this.store.containers, function (container) {
-		var target =
-			container.node === document.documentElement ? window : container.node;
-		target.addEventListener('scroll', this$1.delegate);
-		target.addEventListener('resize', this$1.delegate);
-	});
-
-	/**
-	 * Manually invoke delegate once to capture
-	 * element and container dimensions, container
-	 * scroll position, and trigger any valid reveals
-	 */
-	this.delegate();
-
-	/**
-	 * Wipe any existing `setTimeout` now
-	 * that initialization has completed.
-	 */
-	this.initTimeout = null;
-}
-
 function animate(element, force) {
 	if ( force === void 0 ) force = {};
 
@@ -658,6 +478,11 @@ function registerCallbacks(element, isDelayed) {
 		}, duration - elapsed)
 	};
 }
+
+var nextUniqueId = (function () {
+	var uid = 0;
+	return function () { return uid++; }
+})();
 
 function sequence(element, pristine) {
 	if ( pristine === void 0 ) pristine = this.pristine;
@@ -781,6 +606,300 @@ function cue(seq, i, direction, pristine) {
 			sequence.call(this$1, nextElement, pristine);
 		}
 	}, seq.interval);
+}
+
+function createObserver(container, elements) {
+	var this$1 = this;
+
+	var viewFactor = Math.max(0, Math.min(1, this.defaults.viewFactor));
+	var viewOffset = this.defaults.viewOffset;
+
+	var rootMargin = (viewOffset.top) + "px " + (viewOffset.right) + "px " + (viewOffset.bottom) + "px " + (viewOffset.left) + "px";
+
+	var threshold = 1 - viewFactor;
+
+	var observer = new IntersectionObserver(
+		function (entries) {
+			raf(function () {
+				var stale = false;
+
+				each(this$1.store.containers, function (c) {
+					if (stale || c.geometry === undefined) {
+						c.geometry = getGeometry.call(this$1, c, true);
+					}
+				});
+
+				each(entries, function (entry) {
+					var id = entry.target.getAttribute('data-sr-id');
+					var element = this$1.store.elements[id];
+
+					if (element) {
+						if (stale || element.geometry === undefined) {
+							element.geometry = getGeometry.call(this$1, element);
+						}
+
+						element.visible =
+							entry.isIntersecting || element.styles.position === 'fixed';
+					}
+				});
+
+				each(this$1.store.elements, function (element) {
+					if (element.sequence) {
+						sequence.call(this$1, element);
+					} else {
+						animate.call(this$1, element);
+					}
+				});
+
+				this$1.pristine = false;
+			});
+		},
+		{
+			root: container.node === document.documentElement ? null : container.node,
+			rootMargin: rootMargin,
+			threshold: threshold
+		}
+	);
+
+	each(elements, function (element) {
+		if (element.containerId === container.id) {
+			observer.observe(element.node);
+		}
+	});
+
+	return observer
+}
+
+
+
+function destroyObserver(container) {
+	if (container.observer) {
+		container.observer.disconnect();
+		container.observer = null;
+	}
+}
+
+function rinse() {
+	var this$1 = this;
+
+	var struct = function () { return ({
+		active: [],
+		stale: []
+	}); };
+
+	var elementIds = struct();
+	var sequenceIds = struct();
+	var containerIds = struct();
+
+	/**
+	 * Take stock of active element IDs.
+	 */
+	try {
+		each($('[data-sr-id]'), function (node) {
+			var id = parseInt(node.getAttribute('data-sr-id'));
+			elementIds.active.push(id);
+		});
+	} catch (e) {
+		throw e
+	}
+	/**
+	 * Destroy stale elements.
+	 */
+	each(this.store.elements, function (element) {
+		if (elementIds.active.indexOf(element.id) === -1) {
+			elementIds.stale.push(element.id);
+		}
+	});
+
+	each(elementIds.stale, function (staleId) { return delete this$1.store.elements[staleId]; });
+
+	/**
+	 * Take stock of active container and sequence IDs.
+	 */
+	each(this.store.elements, function (element) {
+		if (containerIds.active.indexOf(element.containerId) === -1) {
+			containerIds.active.push(element.containerId);
+		}
+		if (element.hasOwnProperty('sequence')) {
+			if (sequenceIds.active.indexOf(element.sequence.id) === -1) {
+				sequenceIds.active.push(element.sequence.id);
+			}
+		}
+	});
+
+	/**
+	 * Destroy stale containers.
+	 */
+	each(this.store.containers, function (container) {
+		if (containerIds.active.indexOf(container.id) === -1) {
+			containerIds.stale.push(container.id);
+		}
+	});
+
+	each(containerIds.stale, function (staleId) {
+		var staleContainer = this$1.store.containers[staleId];
+		var stale = staleContainer.node;
+		stale.removeEventListener('scroll', this$1.delegate);
+		stale.removeEventListener('resize', this$1.delegate);
+		destroyObserver(staleContainer);
+		delete this$1.store.containers[staleId];
+	});
+
+	/**
+	 * Destroy stale sequences.
+	 */
+	each(this.store.sequences, function (sequence) {
+		if (sequenceIds.active.indexOf(sequence.id) === -1) {
+			sequenceIds.stale.push(sequence.id);
+		}
+	});
+
+	each(sequenceIds.stale, function (staleId) { return delete this$1.store.sequences[staleId]; });
+}
+
+function clean(target) {
+	var this$1 = this;
+
+	var dirty;
+	try {
+		each($(target), function (node) {
+			var id = node.getAttribute('data-sr-id');
+			if (id !== null) {
+				dirty = true;
+				var element = this$1.store.elements[id];
+				if (element.callbackTimer) {
+					window.clearTimeout(element.callbackTimer.clock);
+				}
+				applyStyle(element.node, element.styles.inline.generated);
+				node.removeAttribute('data-sr-id');
+				delete this$1.store.elements[id];
+			}
+		});
+	} catch (e) {
+		return logger.call(this, 'Clean failed.', e.message)
+	}
+
+	if (dirty) {
+		try {
+			rinse.call(this);
+		} catch (e) {
+			return logger.call(this, 'Clean failed.', e.message)
+		}
+	}
+}
+
+function destroy() {
+	var this$1 = this;
+
+	/**
+	 * Remove all generated styles and element ids
+	 */
+	each(this.store.elements, function (element) {
+		applyStyle(element.node, element.styles.inline.generated);
+		element.node.removeAttribute('data-sr-id');
+	});
+
+	/**
+	 * Remove all event listeners and observers.
+	 */
+	each(this.store.containers, function (container) {
+		var target =
+			container.node === document.documentElement ? window : container.node;
+		target.removeEventListener('scroll', this$1.delegate);
+		target.removeEventListener('resize', this$1.delegate);
+		destroyObserver(container);
+	});
+
+	/**
+	 * Clear all data from the store
+	 */
+	this.store = {
+		containers: {},
+		elements: {},
+		history: [],
+		sequences: {}
+	};
+}
+
+function deepAssign(target) {
+	var sources = [], len = arguments.length - 1;
+	while ( len-- > 0 ) sources[ len ] = arguments[ len + 1 ];
+
+	if (isObject(target)) {
+		each(sources, function (source) {
+			each(source, function (data, key) {
+				if (isObject(data)) {
+					if (!target[key] || !isObject(target[key])) {
+						target[key] = {};
+					}
+					deepAssign(target[key], data);
+				} else {
+					target[key] = data;
+				}
+			});
+		});
+		return target
+	} else {
+		throw new TypeError('Target must be an object literal.')
+	}
+}
+
+function isMobile(agent) {
+	if ( agent === void 0 ) agent = navigator.userAgent;
+
+	return /Android|iPhone|iPad|iPod/i.test(agent)
+}
+
+function initialize() {
+	var this$1 = this;
+
+	rinse.call(this);
+
+	each(this.store.elements, function (element) {
+		var styles = [element.styles.inline.generated];
+
+		if (element.visible) {
+			styles.push(element.styles.opacity.computed);
+			styles.push(element.styles.transform.generated.final);
+			element.revealed = true;
+		} else {
+			styles.push(element.styles.opacity.generated);
+			styles.push(element.styles.transform.generated.initial);
+			element.revealed = false;
+		}
+
+		applyStyle(element.node, styles.filter(function (s) { return s !== ''; }).join(' '));
+	});
+
+	var useObserver = this.defaults.useObserver && typeof IntersectionObserver !== 'undefined';
+
+	each(this.store.containers, function (container) {
+		var target =
+			container.node === document.documentElement ? window : container.node;
+
+		if (useObserver) {
+			destroyObserver(container);
+			container.observer = createObserver.call(this$1, container, this$1.store.elements);
+		} else {
+			target.addEventListener('scroll', this$1.delegate);
+			target.addEventListener('resize', this$1.delegate);
+		}
+	});
+
+	if (!useObserver) {
+		/**
+		 * Manually invoke delegate once to capture
+		 * element and container dimensions, container
+		 * scroll position, and trigger any valid reveals
+		 */
+		this.delegate();
+	}
+
+	/**
+	 * Wipe any existing `setTimeout` now
+	 * that initialization has completed.
+	 */
+	this.initTimeout = null;
 }
 
 function reveal(target, options, syncing) {
@@ -944,41 +1063,7 @@ function sync() {
 }
 
 var polyfill = function (x) { return (x > 0) - (x < 0) || +x; };
-var mathSign = Math.sign || polyfill;
-
-function getGeometry(target, isContainer) {
-	/**
-	 * We want to ignore padding and scrollbars for container elements.
-	 * More information here: https://goo.gl/vOZpbz
-	 */
-	var height = isContainer ? target.node.clientHeight : target.node.offsetHeight;
-	var width = isContainer ? target.node.clientWidth : target.node.offsetWidth;
-
-	var offsetTop = 0;
-	var offsetLeft = 0;
-	var node = target.node;
-
-	do {
-		if (!isNaN(node.offsetTop)) {
-			offsetTop += node.offsetTop;
-		}
-		if (!isNaN(node.offsetLeft)) {
-			offsetLeft += node.offsetLeft;
-		}
-		node = node.offsetParent;
-	} while (node)
-
-	return {
-		bounds: {
-			top: offsetTop,
-			right: offsetLeft + width,
-			bottom: offsetTop + height,
-			left: offsetLeft
-		},
-		height: height,
-		width: width
-	}
-}
+var mathSign = Math.sign || polyfill
 
 function getScrolled(container) {
 	var top, left;

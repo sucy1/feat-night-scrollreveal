@@ -6,8 +6,10 @@
 	"main": "dist/scrollreveal.js",
 	"module": "dist/scrollreveal.es.js",
 	"jsnext:main": "dist/scrollreveal.es.js",
+	"types": "scrollreveal.d.ts",
 	"files": [
-		"dist"
+		"dist",
+		"scrollreveal.d.ts"
 	],
 	"scripts": {
 		"prebuild": "rm -rf dist/*",

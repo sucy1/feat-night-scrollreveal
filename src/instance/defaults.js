@@ -18,6 +18,7 @@ export default {
 	mobile: true,
 	reset: false,
 	useDelay: 'always',
+	useObserver: false,
 	viewFactor: 0.0,
 	viewOffset: {
 		top: 0,

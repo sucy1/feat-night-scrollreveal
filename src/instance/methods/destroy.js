@@ -1,5 +1,6 @@
 import each from '../../utils/each'
 import { applyStyle } from '../functions/style'
+import { destroyObserver } from '../functions/observer'
 
 export default function destroy() {
 	/**
@@ -11,13 +12,14 @@ export default function destroy() {
 	})
 
 	/**
-	 * Remove all event listeners.
+	 * Remove all event listeners and observers.
 	 */
 	each(this.store.containers, container => {
 		const target =
 			container.node === document.documentElement ? window : container.node
 		target.removeEventListener('scroll', this.delegate)
 		target.removeEventListener('resize', this.delegate)
+		destroyObserver(container)
 	})
 
 	/**
