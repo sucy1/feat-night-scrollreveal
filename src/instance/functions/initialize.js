@@ -28,8 +28,11 @@ export default function initialize() {
 		const target =
 			container.node === document.documentElement ? window : container.node
 
+		target.removeEventListener('scroll', this.delegate)
+		target.removeEventListener('resize', this.delegate)
+		destroyObserver(container)
+
 		if (useObserver) {
-			destroyObserver(container)
 			container.observer = createObserver.call(this, container, this.store.elements)
 		} else {
 			target.addEventListener('scroll', this.delegate)
