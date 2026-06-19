@@ -3,6 +3,7 @@ import each from '../../utils/each'
 import logger from '../../utils/logger'
 import rinse from '../functions/rinse'
 import { applyStyle } from '../functions/style'
+import { unobserveElement } from '../functions/observer'
 
 export default function clean(target) {
 	let dirty
@@ -12,10 +13,16 @@ export default function clean(target) {
 			if (id !== null) {
 				dirty = true
 				const element = this.store.elements[id]
-				if (element.callbackTimer) {
-					window.clearTimeout(element.callbackTimer.clock)
+				if (element) {
+					if (element.callbackTimer) {
+						window.clearTimeout(element.callbackTimer.clock)
+					}
+					const container = this.store.containers[element.containerId]
+					if (container) {
+						unobserveElement(container, element)
+					}
+					applyStyle(element.node, element.styles.inline.generated)
 				}
-				applyStyle(element.node, element.styles.inline.generated)
 				node.removeAttribute('data-sr-id')
 				delete this.store.elements[id]
 			}

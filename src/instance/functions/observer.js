@@ -16,6 +16,7 @@ export function createObserver(container, elements) {
 		entries => {
 			raf(() => {
 				const stale = false
+				const affectedElementIds = {}
 
 				each(this.store.containers, c => {
 					if (stale || c.geometry === undefined) {
@@ -34,14 +35,26 @@ export function createObserver(container, elements) {
 
 						element.visible =
 							entry.isIntersecting || element.styles.position === 'fixed'
+
+						affectedElementIds[id] = true
+
+						if (element.sequence) {
+							each(this.store.elements, el => {
+								if (el.sequence && el.sequence.id === element.sequence.id) {
+									affectedElementIds[el.id] = true
+								}
+							})
+						}
 					}
 				})
 
 				each(this.store.elements, element => {
-					if (element.sequence) {
-						sequence.call(this, element)
-					} else {
-						animate.call(this, element)
+					if (affectedElementIds[element.id]) {
+						if (element.sequence) {
+							sequence.call(this, element)
+						} else {
+							animate.call(this, element)
+						}
 					}
 				})
 
@@ -70,6 +83,12 @@ export function observeElement(container, element) {
 	}
 }
 
+export function unobserveElement(container, element) {
+	if (container.observer && element && element.node) {
+		container.observer.unobserve(element.node)
+	}
+}
+
 export function destroyObserver(container) {
 	if (container.observer) {
 		container.observer.disconnect()
@@ -80,5 +99,6 @@ export function destroyObserver(container) {
 export default {
 	createObserver,
 	observeElement,
+	unobserveElement,
 	destroyObserver
 }

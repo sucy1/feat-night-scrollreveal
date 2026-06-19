@@ -1,9 +1,11 @@
 import ScrollReveal from '../../../src/instance/constructor'
 import defaults from '../../../src/instance/defaults'
 import rinse from '../../../src/instance/functions/rinse'
+import clean from '../../../src/instance/methods/clean'
 import {
 	createObserver,
 	observeElement,
+	unobserveElement,
 	destroyObserver
 } from '../../../src/instance/functions/observer'
 
@@ -162,6 +164,11 @@ describe('Observer', () => {
 		it('should export observeElement function', () => {
 			expect(observeElement).to.exist
 			expect(observeElement).to.be.a('function')
+		})
+
+		it('should export unobserveElement function', () => {
+			expect(unobserveElement).to.exist
+			expect(unobserveElement).to.be.a('function')
 		})
 
 		it('should export destroyObserver function', () => {
@@ -611,6 +618,229 @@ describe('Observer', () => {
 					document.body.removeChild(elem)
 					window.IntersectionObserver = originalIntersectionObserver
 					done()
+				}, 50)
+			}, 50)
+		})
+	})
+
+	describe('unobserveElement', () => {
+		it('should call unobserve on the observer when element exists', () => {
+			if (typeof IntersectionObserver === 'undefined') {
+				return
+			}
+
+			const unobserveSpy = sinon.spy()
+			const container = {
+				observer: {
+					unobserve: unobserveSpy
+				}
+			}
+			const element = {
+				node: document.createElement('div')
+			}
+
+			unobserveElement(container, element)
+
+			expect(unobserveSpy.calledWith(element.node)).to.be.true
+		})
+
+		it('should not throw when observer is null', () => {
+			const container = { observer: null }
+			const element = { node: document.createElement('div') }
+
+			expect(() => unobserveElement(container, element)).to.not.throw()
+		})
+
+		it('should not throw when element is null', () => {
+			const container = { observer: { unobserve: sinon.spy() } }
+
+			expect(() => unobserveElement(container, null)).to.not.throw()
+		})
+
+		it('should not throw when element.node is missing', () => {
+			const container = { observer: { unobserve: sinon.spy() } }
+			const element = {}
+
+			expect(() => unobserveElement(container, element)).to.not.throw()
+		})
+	})
+
+	describe('Rinse unobserving', () => {
+		it('should unobserve stale elements from IntersectionObserver', done => {
+			if (typeof IntersectionObserver === 'undefined') {
+				done()
+				return
+			}
+
+			const unobserveSpy = sinon.spy()
+			const originalIntersectionObserver = window.IntersectionObserver
+
+			window.IntersectionObserver = function(callback, options) {
+				this.observe = sinon.spy()
+				this.unobserve = unobserveSpy
+				this.disconnect = sinon.spy()
+				return this
+			}
+
+			const sr = ScrollReveal({ useObserver: true })
+			const elem = document.createElement('div')
+			document.body.appendChild(elem)
+			sr.reveal(elem)
+
+			setTimeout(() => {
+				const id = elem.getAttribute('data-sr-id')
+				const element = sr.store.elements[id]
+				elem.removeAttribute('data-sr-id')
+				delete sr.store.elements[id]
+
+				sr.store.elements[id] = element
+				rinse.call(sr)
+
+				expect(unobserveSpy.calledWith(elem)).to.be.true
+
+				sr.destroy()
+				document.body.removeChild(elem)
+				window.IntersectionObserver = originalIntersectionObserver
+				done()
+			}, 50)
+		})
+	})
+
+	describe('Clean unobserving', () => {
+		it('should unobserve elements from IntersectionObserver when cleaned', done => {
+			if (typeof IntersectionObserver === 'undefined') {
+				done()
+				return
+			}
+
+			const unobserveSpy = sinon.spy()
+			const originalIntersectionObserver = window.IntersectionObserver
+
+			window.IntersectionObserver = function(callback, options) {
+				this.observe = sinon.spy()
+				this.unobserve = unobserveSpy
+				this.disconnect = sinon.spy()
+				return this
+			}
+
+			const sr = ScrollReveal({ useObserver: true })
+			const elem = document.createElement('div')
+			document.body.appendChild(elem)
+			sr.reveal(elem)
+
+			setTimeout(() => {
+				clean.call(sr, elem)
+
+				expect(unobserveSpy.calledWith(elem)).to.be.true
+
+				sr.destroy()
+				document.body.removeChild(elem)
+				window.IntersectionObserver = originalIntersectionObserver
+				done()
+			}, 50)
+		})
+	})
+
+	describe('Animation trigger prevention', () => {
+		it('should only animate affected elements when observer callback fires', done => {
+			if (typeof IntersectionObserver === 'undefined') {
+				done()
+				return
+			}
+
+			let observerCallback
+			const originalIntersectionObserver = window.IntersectionObserver
+
+			window.IntersectionObserver = function(callback, options) {
+				observerCallback = callback
+				this.observe = sinon.spy()
+				this.disconnect = sinon.spy()
+				return this
+			}
+
+			const sr = ScrollReveal({ useObserver: true, reset: true })
+			const elem1 = document.createElement('div')
+			const elem2 = document.createElement('div')
+			document.body.appendChild(elem1)
+			document.body.appendChild(elem2)
+			sr.reveal([elem1, elem2])
+
+			setTimeout(() => {
+				const id1 = elem1.getAttribute('data-sr-id')
+				const id2 = elem2.getAttribute('data-sr-id')
+
+				sr.store.elements[id1].visible = false
+				sr.store.elements[id1].revealed = false
+				sr.store.elements[id2].visible = false
+				sr.store.elements[id2].revealed = false
+
+				const entries = [
+					{ target: elem1, isIntersecting: true }
+				]
+				observerCallback(entries)
+
+				setTimeout(() => {
+					expect(sr.store.elements[id1].visible).to.be.true
+					expect(sr.store.elements[id1].revealed).to.be.true
+
+					expect(sr.store.elements[id2].visible).to.be.false
+					expect(sr.store.elements[id2].revealed).to.be.false
+
+					sr.destroy()
+					document.body.removeChild(elem1)
+					document.body.removeChild(elem2)
+					window.IntersectionObserver = originalIntersectionObserver
+					done()
+				}, 50)
+			}, 50)
+		})
+
+		it('should not repeatedly trigger animation for elements whose state has not changed', done => {
+			if (typeof IntersectionObserver === 'undefined') {
+				done()
+				return
+			}
+
+			let observerCallback
+			const originalIntersectionObserver = window.IntersectionObserver
+
+			window.IntersectionObserver = function(callback, options) {
+				observerCallback = callback
+				this.observe = sinon.spy()
+				this.disconnect = sinon.spy()
+				return this
+			}
+
+			const sr = ScrollReveal({ useObserver: true, reset: false })
+			const elem = document.createElement('div')
+			document.body.appendChild(elem)
+			sr.reveal(elem)
+
+			setTimeout(() => {
+				const id = elem.getAttribute('data-sr-id')
+
+				const entry = { target: elem, isIntersecting: true }
+				observerCallback([entry])
+
+				setTimeout(() => {
+					expect(sr.store.elements[id].revealed).to.be.true
+					expect(sr.store.elements[id].seen).to.be.true
+
+					const currentTransition = elem.style.transition
+
+					observerCallback([entry])
+
+					setTimeout(() => {
+						expect(sr.store.elements[id].revealed).to.be.true
+						expect(sr.store.elements[id].seen).to.be.true
+
+						expect(elem.style.transition).to.equal(currentTransition)
+
+						sr.destroy()
+						document.body.removeChild(elem)
+						window.IntersectionObserver = originalIntersectionObserver
+						done()
+					}, 50)
 				}, 50)
 			}, 50)
 		})

@@ -1,6 +1,6 @@
 import $ from 'tealight'
 import each from '../../utils/each'
-import { destroyObserver } from './observer'
+import { destroyObserver, unobserveElement } from './observer'
 
 export default function rinse() {
 	const struct = () => ({
@@ -32,7 +32,16 @@ export default function rinse() {
 		}
 	})
 
-	each(elementIds.stale, staleId => delete this.store.elements[staleId])
+	each(elementIds.stale, staleId => {
+		const staleElement = this.store.elements[staleId]
+		if (staleElement) {
+			const container = this.store.containers[staleElement.containerId]
+			if (container) {
+				unobserveElement(container, staleElement)
+			}
+		}
+		delete this.store.elements[staleId]
+	})
 
 	/**
 	 * Take stock of active container and sequence IDs.
